@@ -25,6 +25,7 @@ pipeline {
                             docker rm mysql
                         fi
                         docker run -d \
+                            --restart=always \
                             --name mysql \
                             --network ${NETWORK_NAME} \
                             -e MYSQL_ROOT_PASSWORD=root \
@@ -86,6 +87,7 @@ pipeline {
                     docker rm backend-app || true
                     docker pull ${FULL_IMAGE}
                     docker run -d \
+                        --restart=always \
                         --name backend-app \
                         --network ${NETWORK_NAME} \
                         -p 8085:8080 \
