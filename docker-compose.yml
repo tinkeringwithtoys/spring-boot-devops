@@ -1,0 +1,81 @@
+# ============================================================
+#  Atelier 5 - Déploiement de l'application Spring Boot + MySQL
+#  avec Docker Compose
+#
+#  Utilisation :
+#      docker compose up -d
+#      docker compose ps
+#      docker compose logs -f
+#      docker compose down          (les données MySQL sont conservées)
+#      docker compose down -v       (supprime aussi le volume MySQL)
+# ============================================================
+
+# Nom fixe du projet Compose : la même stack est utilisée depuis
+# ~/spring-boot-devops (manuel) et depuis le workspace Jenkins.
+name: spring-boot-devops
+
+services:
+
+  # ----------------------------------------------------------
+  #  Base de données MySQL 8
+  # ----------------------------------------------------------
+  mysqldb:
+    image: mysql:8.0
+    container_name: mysqldb
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: devops_db
+    ports:
+      - "3306:3306"
+    volumes:
+      # Volume nommé : les données survivent à la suppression du conteneur
+      - mysql-data:/var/lib/mysql
+    networks:
+      - devops-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ----------------------------------------------------------
+  #  Application Spring Boot (backend)
+  #  Image construite et poussée par le pipeline Jenkins
+  #  vers le registre privé localhost:5000
+  # ----------------------------------------------------------
+  springapp:
+    image: localhost:5000/backend-app:latest
+    container_name: springapp
+    restart: always
+    depends_on:
+      mysqldb:
+        # Le backend ne démarre qu'une fois MySQL réellement prêt
+        condition: service_healthy
+    ports:
+      # 8080 = port demandé par le TP.
+      # 8090 = alias ajouté car le port 8080 de Windows est déjà occupé
+      #        par un service Oracle sur ce poste (accès : http://localhost:8090)
+      - "8080:8080"
+      - "8090:8080"
+    environment:
+      # Communication inter-services : "mysqldb" = nom du service DNS interne
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysqldb:3306/devops_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: secret
+    networks:
+      - devops-net
+
+# ------------------------------------------------------------
+#  Persistance des données MySQL
+# ------------------------------------------------------------
+volumes:
+  mysql-data:
+
+# ------------------------------------------------------------
+#  Réseau commun aux deux services
+# ------------------------------------------------------------
+networks:
+  devops-net:
+    driver: bridge
